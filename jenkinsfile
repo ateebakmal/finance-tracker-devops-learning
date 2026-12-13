@@ -289,7 +289,15 @@ pipeline {
                 // Feeds the build's test-result trend and the per-test report.
                 junit allowEmptyResults: true, testResults: "${REPORT_DIR}/TEST-*.xml"
 
-                env.TEST_SUMMARY = buildTestSummary(env.REPORT_DIR)
+                // The e-mail is the graded deliverable, so nothing between here
+                // and emailext is allowed to throw. A summary we cannot compute
+                // is a cosmetic loss; a build that dies before sending is not.
+                try {
+                    env.TEST_SUMMARY = buildTestSummary(env.REPORT_DIR)
+                } catch (Exception e) {
+                    env.TEST_SUMMARY = "Could not summarise the reports (${e.class.simpleName}). " +
+                                       'See the attached surefire output.'
+                }
                 echo "Selenium result: ${env.TEST_SUMMARY}"
 
                 archiveArtifacts artifacts: "${REPORT_DIR}/*.txt, ${REPORT_DIR}/*.xml",
@@ -360,7 +368,7 @@ String buildTestSummary(String reportDir) {
 @NonCPS
 String summarise(List<String> documents) {
     int tests = 0, failures = 0, errors = 0, skipped = 0
-    double time = 0
+    int millis = 0
 
     for (String document : documents) {
         def open = (document =~ /<testsuite\s[^>]*>/)
@@ -373,15 +381,33 @@ String summarise(List<String> documents) {
         failures += intAttr(tag, 'failures')
         errors   += intAttr(tag, 'errors')
         skipped  += intAttr(tag, 'skipped')
-
-        def elapsed = (tag =~ /time="([0-9.]+)"/)
-        if (elapsed.find()) {
-            time += Double.parseDouble(elapsed.group(1))
-        }
+        millis   += millisAttr(tag)
     }
 
+    // Whole milliseconds, carried into seconds by subtraction. The Groovy
+    // sandbox does not whitelist Double.parseDouble, and a rejected signature
+    // in a post block fails an otherwise green build.
+    int seconds = 0
+    while (millis >= 1000) {
+        millis -= 1000
+        seconds += 1
+    }
+    String tenths = "${millis + 1000}".substring(1, 2)
+
     return "${tests} tests, ${failures} failures, ${errors} errors, ${skipped} skipped " +
-           "in ${String.format('%.1f', time)}s"
+           "in ${seconds}.${tenths}s"
+}
+
+/** Surefire writes time="6.232". Returns it as whole milliseconds. */
+@NonCPS
+int millisAttr(String tag) {
+    def m = (tag =~ /time="([0-9]+)(?:\.([0-9]+))?"/)
+    if (!m.find()) {
+        return 0
+    }
+    String fraction = m.group(2)
+    String threeDigits = fraction ? (fraction + '000').substring(0, 3) : '000'
+    return Integer.parseInt(m.group(1)) * 1000 + Integer.parseInt(threeDigits)
 }
 
 @NonCPS
