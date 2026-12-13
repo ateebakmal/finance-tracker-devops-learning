@@ -59,6 +59,7 @@ function CategoryNode({
         )}
 
         <button
+          data-testid="category-item"
           type="button"
           onClick={() => onSelect?.(node.id)}
           className="text-ink flex-1 py-1 text-left font-sans text-[14.5px] font-bold"

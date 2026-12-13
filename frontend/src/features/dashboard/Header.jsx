@@ -22,6 +22,7 @@ export default function Header() {
           <p className="text-muted text-[12px] font-semibold">Hi, Ateeb</p>
           {/* The profile switcher — will open the switch sheet later */}
           <button
+            data-testid="profile-switcher"
             className="text-ink flex items-center gap-1 font-sans text-[17px] font-extrabold"
             onClick={() => {
               openModal(MODALS.SWITCH_PROFILE);

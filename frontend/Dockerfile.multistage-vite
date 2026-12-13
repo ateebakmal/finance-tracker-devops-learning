@@ -1,0 +1,33 @@
+# Stage 1: Build the application
+
+FROM node:22-alpine AS build
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+
+ARG VITE_API_URL
+ENV VITE_API_URL=$VITE_API_URL
+
+RUN npm run build
+
+# Stage 2: Serve the build files using vite preview
+
+# Stage 2: Serve the built files using Vite Preview
+FROM node:22-alpine AS runtime
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+
+# Copy Vite configuration if your project has one.
+COPY --from=build /app/vite.config.js ./vite.config.js
+
+EXPOSE 4173
+
+CMD ["npm", "run", "preview", "--", "--host", "0.0.0.0", "--port", "4173"]

@@ -3,7 +3,13 @@ import { cn } from "@/lib/utils";
 
 // sign: "income" | "expense" | undefined (neutral). masked -> privacy mode.
 // Pass className to override color (e.g. text-white on the indigo hero).
-export default function Money({ value, sign, masked: isMasked, className }) {
+export default function Money({
+  value,
+  sign,
+  masked: isMasked,
+  className,
+  ...props
+}) {
   let text = money(value);
   let color = "text-ink";
 
@@ -20,7 +26,10 @@ export default function Money({ value, sign, masked: isMasked, className }) {
   }
 
   return (
-    <span className={cn("font-numeric tabular-nums", color, className)}>
+    <span
+      className={cn("font-numeric tabular-nums", color, className)}
+      {...props}
+    >
       {text}
     </span>
   );

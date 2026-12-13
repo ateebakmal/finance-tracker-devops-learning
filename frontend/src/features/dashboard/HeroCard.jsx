@@ -25,9 +25,9 @@ function Sparkline() {
   );
 }
 
-function StatPanel({ label, value }) {
+function StatPanel({ label, value, testId }) {
   return (
-    <div className="rounded-2xl bg-white/[0.13] px-4 py-3">
+    <div data-testid={testId} className="rounded-2xl bg-white/[0.13] px-4 py-3">
       <p className="text-[11.5px] font-semibold text-white/70">{label}</p>
       <Money
         value={value}
@@ -77,13 +77,17 @@ export default function HeroCard() {
 
   if (data)
     return (
-      <section className="bg-accent mx-5 mt-5 overflow-hidden rounded-[26px] p-5 text-white">
+      <section
+        data-testid="hero-card"
+        className="bg-accent mx-5 mt-5 overflow-hidden rounded-[26px] p-5 text-white"
+      >
         <div className="flex items-start justify-between">
           <div>
             <p className="text-[11px] font-bold tracking-[0.1em] text-white/70 uppercase">
               Total balance · Home
             </p>
             <Money
+              data-testid="hero-balance"
               value={data.balance}
               sign={data.balance < data.income ? "-" : null}
               className="mt-2 block text-[42px] leading-none font-semibold tracking-[-0.8px] text-white"
@@ -93,8 +97,16 @@ export default function HeroCard() {
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-3">
-          <StatPanel label="Income" value={data.income} />
-          <StatPanel label="Spending" value={data.expense} />
+          <StatPanel
+            testId="hero-income"
+            label="Income"
+            value={data.income}
+          />
+          <StatPanel
+            testId="hero-expense"
+            label="Spending"
+            value={data.expense}
+          />
         </div>
       </section>
     );

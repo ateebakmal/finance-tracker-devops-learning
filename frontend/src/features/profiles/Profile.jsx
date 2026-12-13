@@ -41,7 +41,10 @@ export default function Profile() {
 
   return (
     <div className="space-y-6 px-5 pt-6">
-      <h1 className="text-ink font-sans text-[22px] font-extrabold tracking-[-0.02em]">
+      <h1
+        data-testid="profile-title"
+        className="text-ink font-sans text-[22px] font-extrabold tracking-[-0.02em]"
+      >
         Profile
       </h1>
       {/* Account */}
@@ -50,10 +53,16 @@ export default function Profile() {
           {(email || "?").charAt(0).toUpperCase()}
         </div>
         <div className="min-w-0">
-          <p className="text-ink truncate font-sans text-[17px] font-extrabold">
+          <p
+            data-testid="profile-email"
+            className="text-ink truncate font-sans text-[17px] font-extrabold"
+          >
             {email}
           </p>
-          <p className="text-muted text-[13px] font-semibold">
+          <p
+            data-testid="profile-count"
+            className="text-muted text-[13px] font-semibold"
+          >
             managing {count} {count === 1 ? "profile" : "profiles"}
           </p>
         </div>
@@ -75,6 +84,7 @@ export default function Profile() {
         <Eyebrow>Settings</Eyebrow>
         <SettingsList>
           <SettingsRow
+            testId="settings-categories"
             icon={TagIcon}
             label="Categories"
             onClick={() => {
@@ -82,6 +92,7 @@ export default function Profile() {
             }}
           />
           <SettingsRow
+            testId="settings-tags"
             icon={ListIcon}
             label="Tags"
             onClick={() => {
@@ -122,6 +133,7 @@ export default function Profile() {
         </SettingsList>
       </div>
       <button
+        data-testid="logout-button"
         onClick={handleLogout}
         disabled={loggingOut}
         className="border-line bg-card text-neg flex w-full items-center justify-center gap-2 rounded-2xl border py-4 font-sans text-[15px] font-bold transition active:scale-[0.99]"

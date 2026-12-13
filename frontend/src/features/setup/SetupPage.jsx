@@ -43,7 +43,10 @@ export default function Setup() {
       </header>
 
       <div className="flex-1 px-5 pt-6">
-        <h1 className="text-ink font-sans text-[22px] font-extrabold tracking-[-0.02em]">
+        <h1
+          data-testid="setup-title"
+          className="text-ink font-sans text-[22px] font-extrabold tracking-[-0.02em]"
+        >
           Create your profile
         </h1>
         <p className="text-muted mt-1 text-[13px]">
@@ -55,17 +58,23 @@ export default function Setup() {
             Profile name
           </label>
           <input
+            data-testid="setup-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Home"
             className="border-line bg-card text-ink placeholder:text-faint focus:border-accent w-full rounded-2xl border px-4 py-3.5 font-sans text-[15px] focus:outline-none"
           />
-          {error && <p className="text-neg text-[12px]">{error}</p>}
+          {error && (
+            <p data-testid="setup-error" className="text-neg text-[12px]">
+              {error}
+            </p>
+          )}
         </div>
       </div>
 
       <footer className="border-line bg-card border-t px-5 py-4">
         <Button
+          data-testid="setup-continue"
           variant="primary"
           className="w-full"
           onClick={handleContinue}

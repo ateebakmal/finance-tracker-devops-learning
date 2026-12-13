@@ -56,6 +56,7 @@ export default function CreateCategoryModal({ type = "expense", onClose }) {
   return (
     <div className="space-y-5">
       <input
+        data-testid="category-name-input"
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder="Category name"
@@ -85,6 +86,7 @@ export default function CreateCategoryModal({ type = "expense", onClose }) {
         )}
       </div>
       <Button
+        data-testid="category-create-submit"
         variant="primary"
         className="w-full"
         onClick={handleCreate}

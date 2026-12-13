@@ -1,9 +1,16 @@
 import IconChip from "@/components/IconChip";
 import { ChevronRightIcon } from "@/components/icons";
 
-export default function SettingsRow({ icon: Icon, label, value, onClick }) {
+export default function SettingsRow({
+  icon: Icon,
+  label,
+  value,
+  onClick,
+  testId,
+}) {
   return (
     <button
+      data-testid={testId}
       type="button"
       onClick={onClick}
       className="active:bg-bg flex w-full items-center gap-3 px-4 py-3.5 text-left transition"

@@ -19,7 +19,10 @@ export default function AuthShell({ title, subtitle, children, footer }) {
             </svg>
           </div>
 
-          <h1 className="text-ink mt-6 text-4xl font-bold tracking-tight">
+          <h1
+            data-testid="auth-title"
+            className="text-ink mt-6 text-4xl font-bold tracking-tight"
+          >
             {title}
           </h1>
           <p className="text-muted mt-3 text-base leading-relaxed">{subtitle}</p>

@@ -37,6 +37,7 @@ export default function SignupPage() {
           <p className="text-muted text-center text-sm">
             Already have an account?{" "}
             <Link
+              data-testid="link-login"
               to="/login"
               className="text-accent font-semibold hover:underline"
             >

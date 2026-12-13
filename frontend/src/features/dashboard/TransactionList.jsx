@@ -14,12 +14,17 @@ export default function TransactionList({ items = [], isLoading }) {
   if (items.length === 0) {
     return (
       <Card className="mx-5 mt-3 p-4">
-        <p className="text-muted text-[13px]">No transactions yet.</p>
+        <p data-testid="transactions-empty" className="text-muted text-[13px]">
+          No transactions yet.
+        </p>
       </Card>
     );
   }
   return (
-    <Card className="divide-line mx-5 mt-3 divide-y px-4">
+    <Card
+      data-testid="transactions-list"
+      className="divide-line mx-5 mt-3 divide-y px-4"
+    >
       {items.map((t) => (
         <TransactionRow key={t.id} transaction={t} />
       ))}

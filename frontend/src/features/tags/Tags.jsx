@@ -8,12 +8,12 @@ import TagPill from "./TagPill";
 import Button from "@/components/Button";
 import { ChevronLeftIcon, PlusIcon } from "@/components/icons";
 
-function TagTypeSection({ title, tags, onAdd }) {
+function TagTypeSection({ title, tags, onAdd, testId }) {
   return (
-    <div className="space-y-2.5">
+    <div data-testid={testId} className="space-y-2.5">
       <div className="flex items-center justify-between px-1">
         <h2 className="text-ink font-sans text-[15.5px] font-bold">{title}</h2>
-        <Button variant="soft" onClick={onAdd}>
+        <Button data-testid={`${testId}-new`} variant="soft" onClick={onAdd}>
           <PlusIcon className="h-4 w-4" /> New
         </Button>
       </div>
@@ -51,7 +51,10 @@ export default function Tags() {
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
-        <h1 className="text-ink font-sans text-[22px] font-extrabold tracking-[-0.02em]">
+        <h1
+          data-testid="tags-title"
+          className="text-ink font-sans text-[22px] font-extrabold tracking-[-0.02em]"
+        >
           Tags
         </h1>
       </div>
@@ -68,11 +71,13 @@ export default function Tags() {
       ) : (
         <>
           <TagTypeSection
+            testId="tag-section-expense"
             title="Expense"
             tags={expense}
             onAdd={() => openModal(MODALS.CREATE_TAG, { type: "expense" })}
           />
           <TagTypeSection
+            testId="tag-section-income"
             title="Income"
             tags={income}
             onAdd={() => openModal(MODALS.CREATE_TAG, { type: "income" })}

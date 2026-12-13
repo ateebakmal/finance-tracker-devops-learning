@@ -42,6 +42,7 @@ export default function LoginPage() {
             <p className="text-muted text-center text-sm">
               New here?{" "}
               <Link
+                data-testid="link-signup"
                 to="/signup"
                 className="text-accent font-semibold hover:underline"
               >
@@ -51,6 +52,7 @@ export default function LoginPage() {
           ) : null}
 
           <button
+            data-testid="demo-skip"
             type="button"
             onClick={onSkip}
             className="text-ink hover:text-muted mt-5 w-full text-sm font-semibold"

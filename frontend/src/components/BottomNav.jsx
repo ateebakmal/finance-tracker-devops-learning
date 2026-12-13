@@ -4,9 +4,10 @@ import { HomeIcon, ChartIcon, WalletIcon, UserIcon, PlusIcon } from "./icons";
 
 // One tab. NavLink's render-prop gives us isActive so we can color the
 // icon + label together: accent when active, faint when not.
-function NavItem({ to, end, icon: Icon, label }) {
+function NavItem({ to, end, icon: Icon, label, testId }) {
   return (
     <NavLink
+      data-testid={testId}
       to={to}
       end={end}
       className="flex flex-col items-center gap-1 py-1 transition-colors"
@@ -32,12 +33,24 @@ export default function BottomNav() {
   return (
     <nav className="border-line bg-card fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t">
       <div className="grid grid-cols-5 items-center px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        <NavItem to="/dashboard" end icon={HomeIcon} label="Home" />
-        <NavItem to="/analytics" icon={ChartIcon} label="Analytics" />
+        <NavItem
+          testId="nav-home"
+          to="/dashboard"
+          end
+          icon={HomeIcon}
+          label="Home"
+        />
+        <NavItem
+          testId="nav-analytics"
+          to="/analytics"
+          icon={ChartIcon}
+          label="Analytics"
+        />
 
         {/* Center: the one raised FAB. It pops above the bar via -translate-y. */}
         <div className="flex justify-center">
           <button
+            data-testid="nav-add"
             type="button"
             onClick={() => navigate("/add-transaction")}
             aria-label="Add transaction"
@@ -47,8 +60,18 @@ export default function BottomNav() {
           </button>
         </div>
 
-        <NavItem to="/transactions" icon={WalletIcon} label="Wallet" />
-        <NavItem to="/profile" icon={UserIcon} label="Profile" />
+        <NavItem
+          testId="nav-wallet"
+          to="/transactions"
+          icon={WalletIcon}
+          label="Wallet"
+        />
+        <NavItem
+          testId="nav-profile"
+          to="/profile"
+          icon={UserIcon}
+          label="Profile"
+        />
       </div>
     </nav>
   );

@@ -1,35 +1,118 @@
+// =====================================================================
+//  Finance Tracker - CI/CD pipeline
+//  CSC418 DevOps for Cloud Computing
+//
+//  Assignment 2 built this pipeline: checkout, prepare the environment,
+//  deploy with Docker Compose, verify the containers, e-mail the result
+//  to whoever pushed.
+//
+//  Assignment 3 extends it with a TEST STAGE. What is new here:
+//
+//    * a second checkout, of the separate Selenium test repository
+//    * a smoke check, so an obviously-broken deployment fails before a
+//      browser is ever started
+//    * 'Selenium Test Suite' - 33 headless-Chrome tests run inside a
+//      Docker container, on the deployment's own network
+//    * the JUnit reports are published, and the result e-mail now
+//      carries the pass/fail summary and the Surefire reports
+//
+//  Unchanged from Assignment 2, deliberately: the recipient address is
+//  read out of the triggering commit and is never hard-coded.
+//
+//  Required plugins:
+//    Pipeline, Git, GitHub, Docker Pipeline, JUnit, Email Extension
+//
+//  Required credentials (both "Secret file"):
+//    finance-tracker-backend-env  -> installed as backend/.env
+//    finance-tracker-compose-env  -> passed to compose as --env-file
+// =====================================================================
+
 pipeline {
+
     agent any
 
     options {
         timestamps()
         disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '25'))
+        // A hung headless Chrome must never hold the agent forever.
+        timeout(time: 40, unit: 'MINUTES')
+    }
+
+    // The trigger: a push to GitHub, delivered by the repository webhook to
+    //   http://<jenkins-host>:8080/github-webhook/
+    triggers {
+        githubPush()
     }
 
     environment {
-        REPO_URL = 'https://github.com/ateebakmal/finance-tracker-devops-learning.git'
-        COMPOSE_FILE = 'docker-compose-class-ass2-part2.yml'
+        REPO_URL     = 'https://github.com/ateebakmal/finance-tracker-devops-learning.git'
+        COMPOSE_FILE = 'docker-compose.pipeline.yml'
+
+        // Must match `name:` in the compose file. Compose derives the network
+        // name from it, and the Selenium container joins that network.
+        APP_NETWORK  = 'finance-tracker_default'
+
+        // The frontend's Compose service name. The test container resolves it
+        // through Docker's embedded DNS, so no public IP is involved.
+        APP_URL      = 'http://frontend'
+        APP_PORT     = '3000'
+
+        TEST_REPO    = 'https://github.com/ateebakmal/finance-tracker-selenium-tests.git'
+        TEST_BRANCH  = 'main'
+        TEST_DIR     = 'selenium-tests'
+
+        // Chrome + ChromeDriver + Maven + JDK 17, all pre-installed.
+        TEST_IMAGE   = 'markhobson/maven-chrome:jdk-17'
+
+        // Named volume holding ~/.m2, so Selenium is downloaded once rather
+        // than once per build.
+        MAVEN_CACHE  = 'ft-maven-cache'
+
+        REPORT_DIR   = 'selenium-tests/target/surefire-reports'
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 git branch: 'main', url: "${REPO_URL}"
 
                 script {
-                    env.COMMIT_HASH = sh(
-                        script: 'git rev-parse --short HEAD',
-                        returnStdout: true
-                    ).trim()
+                    // ---------------------------------------------------------
+                    // The recipient address is READ FROM THE COMMIT. Nothing is
+                    // hard-coded, so whoever pushes gets the results.
+                    //   %ae = author e-mail
+                    //   %ce = committer e-mail (differs after a rebase or merge)
+                    // ---------------------------------------------------------
+                    env.COMMIT_HASH    = sh(returnStdout: true, script: 'git rev-parse --short HEAD').trim()
+                    env.COMMIT_AUTHOR  = sh(returnStdout: true, script: 'git log -1 --format=%an').trim()
+                    env.COMMIT_SUBJECT = sh(returnStdout: true, script: 'git log -1 --format=%s').trim()
 
-                    env.COMMITTER_EMAIL = sh(
-                        script: 'git log -1 --format=%ae',
-                        returnStdout: true
-                    ).trim()
+                    String authorEmail    = sh(returnStdout: true, script: 'git log -1 --format=%ae').trim()
+                    String committerEmail = sh(returnStdout: true, script: 'git log -1 --format=%ce').trim()
+                    env.COMMITTER_EMAIL   = authorEmail ?: committerEmail
 
-                    echo "Commit: ${env.COMMIT_HASH}"
+                    echo "Commit:              ${env.COMMIT_HASH}"
+                    echo "Commit author:       ${env.COMMIT_AUTHOR}"
                     echo "Commit author email: ${env.COMMITTER_EMAIL}"
+                    echo "Test results will be e-mailed to ${env.COMMITTER_EMAIL}"
+
+                    currentBuild.description = "${env.COMMIT_HASH} by ${env.COMMIT_AUTHOR}"
                 }
+            }
+        }
+
+        // ------------------------------------------------------- NEW in A3
+        stage('Checkout Test Suite') {
+            steps {
+                // The Selenium suite lives in its own repository, so the test
+                // code has a life of its own and this repository's webhook
+                // keeps meaning "the application changed".
+                dir("${TEST_DIR}") {
+                    git branch: "${TEST_BRANCH}", url: "${TEST_REPO}"
+                }
+                sh 'find "$TEST_DIR/src" -name "*Test.java" | sort'
             }
         }
 
@@ -37,7 +120,7 @@ pipeline {
             steps {
                 withCredentials([
                     file(
-                        credentialsId: 'class-ass-2-backend-env',
+                        credentialsId: 'finance-tracker-backend-env',
                         variable: 'BACKEND_ENV_CREDENTIAL'
                     )
                 ]) {
@@ -57,11 +140,11 @@ pipeline {
             }
         }
 
-        stage('Deploy Part II') {
+        stage('Deploy') {
             steps {
                 withCredentials([
                     file(
-                        credentialsId: 'class-ass-2-compose-env',
+                        credentialsId: 'finance-tracker-compose-env',
                         variable: 'COMPOSE_ENV_CREDENTIAL'
                     )
                 ]) {
@@ -77,9 +160,9 @@ pipeline {
                         docker compose \
                             --env-file "$COMPOSE_ENV_CREDENTIAL" \
                             -f "$COMPOSE_FILE" \
-                            up --pull always -d
+                            up --build -d --remove-orphans
 
-                        echo "Part II deployment completed."
+                        echo "Deployment completed."
                     '''
                 }
             }
@@ -89,7 +172,7 @@ pipeline {
             steps {
                 withCredentials([
                     file(
-                        credentialsId: 'class-ass-2-compose-env',
+                        credentialsId: 'finance-tracker-compose-env',
                         variable: 'COMPOSE_ENV_CREDENTIAL'
                     )
                 ]) {
@@ -123,40 +206,227 @@ pipeline {
                             fi
                         done
 
-                        echo "All Part II containers are running."
+                        echo "All containers are running."
                     '''
                 }
+            }
+        }
+
+        // ------------------------------------------------------- NEW in A3
+        stage('Smoke Check') {
+            steps {
+                sh '''
+                    set -eu
+
+                    # The Selenium stage is expensive. Fail fast and loudly here
+                    # if the deployment is not actually serving requests.
+                    for attempt in $(seq 1 30); do
+                        if curl -fsS "http://localhost:${APP_PORT}/healthz" >/dev/null 2>&1; then
+                            echo "frontend is serving on port ${APP_PORT}"
+                            break
+                        fi
+                        if [ "$attempt" = "30" ]; then
+                            echo "frontend never came up; recent logs follow:"
+                            docker compose -f "$COMPOSE_FILE" logs --tail 100 || true
+                            exit 1
+                        fi
+                        sleep 4
+                    done
+
+                    echo "--- API health ---"
+                    curl -fsS "http://localhost:8000/health"; echo
+                    echo "--- API reaches the database ---"
+                    curl -fsS "http://localhost:8000/db-health"; echo
+                    echo "--- API through the nginx proxy (the path the browser uses) ---"
+                    curl -fsS "http://localhost:${APP_PORT}/api/auth/config"; echo
+                '''
+            }
+        }
+
+        // ------------------------------------------------------- NEW in A3
+        stage('Selenium Test Suite') {
+            steps {
+                sh '''
+                    set -eu
+
+                    docker volume create "$MAVEN_CACHE" >/dev/null
+
+                    # --network  : joins the deployment's network, so the browser
+                    #              can resolve http://frontend by service name
+                    # --shm-size : Docker's default 64 MB /dev/shm makes Chrome
+                    #              crash on real pages
+                    # CHROMEDRIVER: stops Selenium Manager downloading a driver
+                    #              that is already present in the image
+                    docker run --rm \
+                        --name "ft-selenium-${BUILD_NUMBER}" \
+                        --network "$APP_NETWORK" \
+                        --shm-size=1g \
+                        -e APP_URL="$APP_URL" \
+                        -e CHROMEDRIVER=/usr/local/bin/chromedriver \
+                        -v "$WORKSPACE/$TEST_DIR":/tests \
+                        -v "$MAVEN_CACHE":/root/.m2 \
+                        -w /tests \
+                        "$TEST_IMAGE" \
+                        mvn -B -ntp test -Dapp.url="$APP_URL"
+                '''
             }
         }
     }
 
     post {
+
         always {
             script {
-                def result = currentBuild.currentResult ?: 'UNKNOWN'
+                // The test container runs as root, so everything it wrote into
+                // the workspace is root-owned. Hand it back before Jenkins tries
+                // to clean the workspace on the next build.
+                sh '''
+                    docker run --rm -v "$WORKSPACE":/ws busybox \
+                        chown -R "$(id -u)":"$(id -g)" "/ws/$TEST_DIR" 2>/dev/null || true
+                    rm -f backend/.env
+                '''
+
+                // Feeds the build's test-result trend and the per-test report.
+                junit allowEmptyResults: true, testResults: "${REPORT_DIR}/TEST-*.xml"
+
+                env.TEST_SUMMARY = buildTestSummary(env.REPORT_DIR)
+                echo "Selenium result: ${env.TEST_SUMMARY}"
+
+                archiveArtifacts artifacts: "${REPORT_DIR}/*.txt, ${REPORT_DIR}/*.xml",
+                                 allowEmptyArchive: true,
+                                 fingerprint: false
+
                 def recipient = env.COMMITTER_EMAIL?.trim()
 
                 if (recipient && recipient.contains('@')) {
                     emailext(
-                        to: recipient,
-                        subject: "Finance Tracker Part II - ${result} - Build #${env.BUILD_NUMBER}",
-                        mimeType: 'text/plain',
-                        body: """Finance Tracker Part II pipeline result
-
-Build status: ${result}
-Build number: ${env.BUILD_NUMBER}
-Commit: ${env.COMMIT_HASH ?: 'Unavailable'}
-Commit author email: ${recipient}
-Jenkins job: ${env.JOB_NAME}
-Build URL: ${env.BUILD_URL}
-
-Please open the Jenkins build URL for the complete console output.
-"""
+                        to:          recipient,
+                        subject:     "[${currentBuild.currentResult}] Finance Tracker #${env.BUILD_NUMBER} - Selenium results for ${env.COMMIT_HASH}",
+                        mimeType:    'text/html',
+                        body:        renderEmailBody(),
+                        attachLog:   true,
+                        compressLog: true,
+                        attachmentsPattern: "${REPORT_DIR}/*.txt"
                     )
+                    echo "Results e-mailed to ${recipient}"
                 } else {
                     echo 'WARNING: No valid commit author email was found. Email notification skipped.'
                 }
             }
         }
+
+        success {
+            echo 'Deployment is UP and all Selenium tests passed.'
+        }
+
+        failure {
+            // Deliberately NOT tearing the deployment down. A failing test run
+            // still leaves a running site to look at, and the containers are
+            // what you need in order to debug the failure.
+            echo 'Build failed. The deployment is left running on purpose.'
+            sh 'docker compose -f "$COMPOSE_FILE" logs --tail 120 || true'
+        }
     }
+}
+
+
+/**
+ * Reads the Surefire XML reports and returns a one-line summary such as
+ * "33 tests, 0 failures, 0 errors, 0 skipped in 128.4s".
+ *
+ * Split deliberately in two. This half runs under Jenkins' CPS interpreter so
+ * it may call sh and readFile; the parsing half is @NonCPS because a
+ * java.util.regex.Matcher is not serializable, and holding one across a
+ * pipeline step is the classic way to get NotSerializableException.
+ */
+String buildTestSummary(String reportDir) {
+    String listing = sh(
+        returnStdout: true,
+        script: "ls ${reportDir}/TEST-*.xml 2>/dev/null || true"
+    ).trim()
+
+    if (!listing) {
+        return 'No test reports were produced - the suite did not get as far as running.'
+    }
+
+    List<String> documents = []
+    for (String path : listing.split('\n')) {
+        documents.add(readFile(file: path.trim()))
+    }
+    return summarise(documents)
+}
+
+/** Pure string work: no pipeline steps, so the Matchers never cross a yield. */
+@NonCPS
+String summarise(List<String> documents) {
+    int tests = 0, failures = 0, errors = 0, skipped = 0
+    double time = 0
+
+    for (String document : documents) {
+        def open = (document =~ /<testsuite\s[^>]*>/)
+        if (!open.find()) {
+            continue
+        }
+        String tag = open.group(0)
+
+        tests    += intAttr(tag, 'tests')
+        failures += intAttr(tag, 'failures')
+        errors   += intAttr(tag, 'errors')
+        skipped  += intAttr(tag, 'skipped')
+
+        def elapsed = (tag =~ /time="([0-9.]+)"/)
+        if (elapsed.find()) {
+            time += Double.parseDouble(elapsed.group(1))
+        }
+    }
+
+    return "${tests} tests, ${failures} failures, ${errors} errors, ${skipped} skipped " +
+           "in ${String.format('%.1f', time)}s"
+}
+
+@NonCPS
+int intAttr(String tag, String name) {
+    def m = (tag =~ (name + /="([0-9]+)"/))
+    return m.find() ? Integer.parseInt(m.group(1)) : 0
+}
+
+String renderEmailBody() {
+    String result  = currentBuild.currentResult
+    String colour  = (result == 'SUCCESS') ? '#1a7f37' : '#b42318'
+    String verdict = (result == 'SUCCESS')
+            ? 'All Selenium tests passed and the deployment is up.'
+            : 'The pipeline did not finish cleanly - see the summary and the attached log.'
+
+    return """
+    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px;color:#1f2328;line-height:1.55">
+      <h2 style="margin:0 0 4px">Finance Tracker &mdash; build #${env.BUILD_NUMBER}</h2>
+      <p style="margin:0 0 16px;color:${colour};font-weight:700;font-size:16px">${result} &mdash; ${verdict}</p>
+
+      <h3 style="margin:20px 0 6px">Selenium test results</h3>
+      <p style="margin:0 0 4px"><strong>${env.TEST_SUMMARY}</strong></p>
+      <p style="margin:0 0 16px">
+        The suite ran in headless Chrome inside a <code>${env.TEST_IMAGE}</code>
+        container, against the deployment this build created.
+      </p>
+
+      <h3 style="margin:20px 0 6px">The push that triggered this build</h3>
+      <table cellpadding="4" style="border-collapse:collapse;font-size:13px">
+        <tr><td><strong>Commit</strong></td><td><code>${env.COMMIT_HASH}</code></td></tr>
+        <tr><td><strong>Author</strong></td><td>${env.COMMIT_AUTHOR} &lt;${env.COMMITTER_EMAIL}&gt;</td></tr>
+        <tr><td><strong>Message</strong></td><td>${env.COMMIT_SUBJECT}</td></tr>
+      </table>
+
+      <h3 style="margin:20px 0 6px">Links</h3>
+      <ul style="margin:0 0 16px;padding-left:20px">
+        <li><a href="${env.BUILD_URL}">Console output and full build</a></li>
+        <li><a href="${env.BUILD_URL}testReport/">Test report, test by test</a></li>
+      </ul>
+
+      <p style="margin:16px 0 0;color:#636c76;font-size:12px">
+        Attached: the per-class Surefire summaries and the compressed console log.<br>
+        Sent automatically by the Jenkins pipeline to the address recorded in commit
+        <code>${env.COMMIT_HASH}</code>.
+      </p>
+    </div>
+    """.stripIndent()
 }

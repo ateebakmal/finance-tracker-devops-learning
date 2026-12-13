@@ -40,6 +40,7 @@ export default function AuthForm({ mode, onSubmit, isPending, errorMessage }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-3" noValidate>
       <input
+        data-testid="auth-email"
         type="email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
@@ -50,6 +51,7 @@ export default function AuthForm({ mode, onSubmit, isPending, errorMessage }) {
       />
 
       <input
+        data-testid="auth-password"
         type="password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
@@ -61,6 +63,7 @@ export default function AuthForm({ mode, onSubmit, isPending, errorMessage }) {
 
       {isSignup ? (
         <input
+          data-testid="auth-confirm"
           type="password"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
@@ -73,22 +76,25 @@ export default function AuthForm({ mode, onSubmit, isPending, errorMessage }) {
 
       {/* Nudges, shown only once the user has actually typed something. */}
       {isSignup && password.length > 0 && !longEnough ? (
-        <p className="text-neg text-[13px]">
+        <p data-testid="auth-password-hint" className="text-neg text-[13px]">
           Password must be at least 8 characters.
         </p>
       ) : null}
 
       {isSignup && confirm.length > 0 && !confirmMatches ? (
-        <p className="text-neg text-[13px]">Passwords do not match.</p>
+        <p data-testid="auth-confirm-hint" className="text-neg text-[13px]">
+          Passwords do not match.
+        </p>
       ) : null}
 
       {errorMessage ? (
-        <p role="alert" className="text-neg text-[13px]">
+        <p data-testid="auth-error" role="alert" className="text-neg text-[13px]">
           {errorMessage}
         </p>
       ) : null}
 
       <Button
+        data-testid="auth-submit"
         type="submit"
         variant="primary"
         className="w-full"

@@ -1,0 +1,126 @@
+# Containerised deployment driven by the Jenkins pipeline (Assignment 3).
+#
+# Three services on one private Docker network:
+#
+#   db        PostgreSQL 17, the application's database server. Its data lives
+#             in a named volume so a redeploy never loses it.
+#   backend   FastAPI. Runs the Alembic migrations, then uvicorn.
+#   frontend  nginx serving the built React bundle AND reverse-proxying /api to
+#             the backend, so the browser only ever talks to one origin.
+#
+# The Selenium container joins this same network and reaches the site as
+# http://frontend -- no public IP, no published port needed for the test stage.
+#
+# Two secret files feed this, both held as Jenkins "Secret file" credentials
+# and never committed:
+#
+#   finance-tracker-compose-env  -> passed as `docker compose --env-file`
+#                                   (POSTGRES_PASSWORD, FRONTEND_URL, APP_PORT)
+#   finance-tracker-backend-env  -> installed as backend/.env
+#                                   (SESSION_SECRET, JWT_SECRET, token lifetimes)
+#
+#   docker compose --env-file ./pipeline.env -f docker-compose.pipeline.yml up -d --build
+#   docker compose -f docker-compose.pipeline.yml down
+
+name: finance-tracker
+
+services:
+  db:
+    image: postgres:17
+    container_name: ft-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - see .env.pipeline.example}
+      POSTGRES_DB: finance_tracker
+    volumes:
+      # Named volume: `docker compose down` keeps it, so transactions written by
+      # one build are still there for the next one.
+      - ft-pgdata:/var/lib/postgresql/data
+    ports:
+      # Published on a DIFFERENT host port than the container port, as the
+      # assignment requires. Nothing in the app uses this -- it is for psql.
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d finance_tracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: ft-backend:pipeline
+    container_name: ft-backend
+    # Application secrets (SESSION_SECRET, JWT_SECRET, token lifetimes) come
+    # from this file, which the pipeline's "Prepare Environment" stage installs
+    # from the Jenkins credential `finance-tracker-backend-env`. It is
+    # gitignored, and .dockerignore keeps it out of the image too.
+    env_file:
+      - ./backend/.env
+    # Everything below is deployment-specific and OVERRIDES env_file: Compose
+    # gives `environment` the higher precedence. Keeping these here means one
+    # secrets file works unchanged whatever address the instance ends up on.
+    environment:
+      # "db" is this file's service name, resolved by Docker's embedded DNS.
+      DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD}@db:5432/finance_tracker
+      # Blank: a stock Postgres container offers no TLS. asyncpg then defaults
+      # to "prefer", which negotiates TLS when offered and plaintext when not.
+      DB_SSL: ""
+      DB_ECHO: "false"
+
+      # nginx proxies /api, so the browser's origin IS the frontend's origin.
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      CORS_EXTRA_ORIGINS: ${CORS_EXTRA_ORIGINS:-}
+
+      # Plain http on EC2, and same-site requests through the nginx proxy.
+      COOKIE_SECURE: "false"
+      COOKIE_SAMESITE: "lax"
+
+      # Google rejects http:// and bare-IP redirect URIs, so this deployment
+      # offers email + password only. The frontend hides the button by itself.
+      AUTH_GOOGLE_ENABLED: "false"
+      AUTH_PASSWORD_ENABLED: "true"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Migrations must finish before uvicorn serves the first request.
+    command: sh -c "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.multistage-nginx
+      # VITE_API_URL is deliberately NOT passed. Left unset, lib/api.js falls
+      # back to the relative "/api", which nginx proxies to the backend. That is
+      # what keeps the EC2 public IP out of the compiled bundle.
+    image: ft-frontend:pipeline
+    container_name: ft-frontend
+    ports:
+      - "${APP_PORT:-3000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  ft-pgdata:

@@ -11,12 +11,19 @@ import Button from "@/components/Button";
 import { ChevronLeftIcon, PlusIcon } from "@/components/icons";
 import CategoryDropDownMenu from "./CategoryDropDownMenu";
 
-function TypeSection({ title, categories, selectedId, onSelect, onAdd }) {
+function TypeSection({
+  title,
+  categories,
+  selectedId,
+  onSelect,
+  onAdd,
+  testId,
+}) {
   return (
-    <div className="space-y-2.5">
+    <div data-testid={testId} className="space-y-2.5">
       <div className="flex items-center justify-between px-1">
         <h2 className="text-ink font-sans text-[15.5px] font-bold">{title}</h2>
-        <Button variant="soft" onClick={onAdd}>
+        <Button data-testid={`${testId}-new`} variant="soft" onClick={onAdd}>
           <PlusIcon className="h-4 w-4" /> New
         </Button>
       </div>
@@ -58,7 +65,10 @@ export default function Categories() {
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </button>
-        <h1 className="text-ink font-sans text-[22px] font-extrabold tracking-[-0.02em]">
+        <h1
+          data-testid="categories-title"
+          className="text-ink font-sans text-[22px] font-extrabold tracking-[-0.02em]"
+        >
           Categories
         </h1>
       </div>
@@ -75,6 +85,7 @@ export default function Categories() {
       ) : (
         <>
           <TypeSection
+            testId="category-section-expense"
             title="Expense"
             categories={expense}
             selectedId={selectedId}
@@ -82,6 +93,7 @@ export default function Categories() {
             onAdd={() => openModal(MODALS.CREATE_CATEGORY, { type: "expense" })}
           />
           <TypeSection
+            testId="category-section-income"
             title="Income"
             categories={income}
             selectedId={selectedId}
