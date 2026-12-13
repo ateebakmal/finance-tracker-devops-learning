@@ -262,7 +262,7 @@ pipeline {
                         --network "$APP_NETWORK" \
                         --shm-size=1g \
                         -e APP_URL="$APP_URL" \
-                        -e CHROMEDRIVER=/usr/local/bin/chromedriver \
+                        -e CHROMEDRIVER=/usr/bin/chromedriver \
                         -v "$WORKSPACE/$TEST_DIR":/tests \
                         -v "$MAVEN_CACHE":/root/.m2 \
                         -w /tests \
